@@ -1,0 +1,1581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Three-Body Problem — 3D Visualizer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Segoe UI', system-ui, sans-serif; }
+  canvas { display: block; }
+
+  #title {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    color: #fff; text-align: center; pointer-events: none; z-index: 10;
+  }
+  #title h1 { font-size: 20px; font-weight: 300; letter-spacing: 6px; text-transform: uppercase; opacity: .9; }
+  #title p  { font-size: 11px; letter-spacing: 2px; color: #7fd4ff; opacity: .7; margin-top: 4px; }
+
+  .panel {
+    position: fixed; z-index: 10; color: #cfe8ff;
+    background: rgba(10, 16, 28, .72); border: 1px solid rgba(120,180,255,.18);
+    border-radius: 12px; backdrop-filter: blur(10px); padding: 14px 16px;
+    box-shadow: 0 8px 32px rgba(0,0,0,.5);
+  }
+  #controls { top: 18px; left: 18px; width: 250px; }
+  #controls h2 { font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: #7fd4ff; margin-bottom: 10px; font-weight: 600; }
+  .row { display: flex; align-items: center; justify-content: space-between; margin: 9px 0; gap: 8px; }
+  .row label { font-size: 12px; color: #9fbdd8; white-space: nowrap; }
+  .row output { font-size: 11px; color: #7fd4ff; min-width: 34px; text-align: right; }
+  select, button {
+    background: rgba(30,45,70,.9); color: #dff0ff; border: 1px solid rgba(120,180,255,.25);
+    border-radius: 7px; padding: 6px 10px; font-size: 12px; cursor: pointer; outline: none;
+  }
+  select { width: 100%; }
+  select:hover, button:hover { border-color: rgba(120,180,255,.6); }
+  button.primary { background: rgba(40,90,150,.9); }
+  button.attn {
+    border-color: #ffd166; color: #ffe9b0;
+    animation: attnPulse 1.1s ease-in-out infinite;
+  }
+  @keyframes attnPulse {
+    0%, 100% { box-shadow: 0 0 4px rgba(255,209,102,.35); }
+    50%      { box-shadow: 0 0 16px rgba(255,209,102,.85); }
+  }
+  input[type=range] { flex: 1; accent-color: #4fc3f7; height: 4px; cursor: pointer; }
+  input[type=checkbox] { accent-color: #4fc3f7; cursor: pointer; }
+  .btnrow { display: flex; gap: 8px; margin-top: 10px; }
+  .btnrow button { flex: 1; }
+
+  #controls { max-height: calc(100vh - 40px); overflow-y: auto; scrollbar-width: thin; }
+  #masses h2 { margin-top: 14px; }
+  .body-group { margin: 6px 0; padding-top: 6px; border-top: 1px solid rgba(120,180,255,.10); }
+  .body-row { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
+  .body-row select { flex: 1; padding: 4px 6px; font-size: 11px; }
+  .body-row input[type=number] {
+    width: 74px; background: rgba(30,45,70,.9); color: #aef0ff;
+    border: 1px solid rgba(120,180,255,.25); border-radius: 6px;
+    padding: 4px 6px; font-size: 11px; outline: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .body-row input[type=number]:focus { border-color: rgba(120,180,255,.6); }
+  .body-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 8px currentColor; }
+  .body-row input[type=range] { flex: 1; }
+  .body-row output { font-size: 11px; color: #7fd4ff; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  #info {
+    bottom: 18px; left: 18px; max-width: 340px; font-size: 12px; line-height: 1.55; color: #a8c6e0;
+  }
+  #info b { color: #dff0ff; }
+
+  #stats {
+    top: 18px; right: 18px; font-size: 11.5px; line-height: 1.7; min-width: 170px;
+    font-variant-numeric: tabular-nums;
+  }
+  #stats .k { color: #7fa0be; }
+  #stats .v { color: #aef0ff; float: right; }
+
+  #hint {
+    position: fixed; bottom: 18px; right: 18px; z-index: 10; font-size: 11px;
+    color: rgba(160,200,240,.45); pointer-events: none; letter-spacing: 1px;
+  }
+
+  #menuBtn {
+    display: none; position: fixed; top: 12px; left: 12px; z-index: 20;
+    width: 44px; height: 40px; font-size: 18px; color: #cfe8ff;
+    background: rgba(10,16,28,.85); border: 1px solid rgba(120,180,255,.3);
+    border-radius: 10px;
+  }
+
+  /* ---- phone layout ---- */
+  @media (max-width: 768px) {
+    #menuBtn { display: block; }
+    #title h1 { font-size: 13px; letter-spacing: 3px; }
+    #title p { font-size: 9px; letter-spacing: 1px; }
+    #controls { display: none; top: 60px; left: 10px; right: 10px; width: auto;
+                max-height: calc(100dvh - 200px); }
+    #controls.open { display: block; }
+    #stats { top: auto; bottom: 10px; right: 10px; left: auto; font-size: 10px;
+             line-height: 1.6; min-width: 0 !important; padding: 8px 10px; }
+    #stats .v { margin-left: 10px; }
+    #info { bottom: 10px; left: 10px; right: 150px; max-width: none;
+            font-size: 10.5px; line-height: 1.45; padding: 8px 10px;
+            max-height: 24dvh; overflow-y: auto; }
+    #hint { display: none; }
+    .row label { font-size: 11px; }
+    select, button { padding: 8px 10px; }      /* bigger touch targets */
+  }
+</style>
+</head>
+<body>
+
+<button id="menuBtn" title="Simulation controls">☰</button>
+
+<div id="title">
+  <h1>Three-Body Problem</h1>
+  <p>N-BODY GRAVITY &nbsp;·&nbsp; RK4 INTEGRATOR &nbsp;·&nbsp; REAL SOLUTIONS</p>
+</div>
+
+<div id="controls" class="panel">
+  <h2>Simulation</h2>
+  <div class="row"><select id="preset"></select></div>
+  <div class="row">
+    <label>Speed</label>
+    <input type="range" id="speed" min="0.1" max="8" step="0.1" value="1">
+    <output id="speedVal">1.0×</output>
+  </div>
+  <div class="row">
+    <label>Trail</label>
+    <input type="range" id="trail" min="100" max="5000" step="50" value="1600">
+    <output id="trailVal">1600</output>
+  </div>
+  <div class="row">
+    <label>Glow</label>
+    <input type="range" id="bloom" min="0" max="3" step="0.05" value="1.25">
+    <output id="bloomVal">1.25</output>
+  </div>
+  <div class="row">
+    <label>Follow center of mass</label>
+    <input type="checkbox" id="follow" checked>
+  </div>
+  <div class="row">
+    <label>Velocity vectors</label>
+    <input type="checkbox" id="vectors">
+  </div>
+  <div class="btnrow">
+    <button id="playpause" class="primary">Pause</button>
+    <button id="stabilize" title="Recompute velocities for circular orbits from the current masses and positions">Stabilize</button>
+    <button id="reset">Reset</button>
+  </div>
+  <div id="masses">
+    <h2>Gravitational Pull (mass)</h2>
+    <div id="massRows"></div>
+  </div>
+</div>
+
+<div id="stats" class="panel" style="min-width:215px">
+  <div><span class="k">Sim time</span><span class="v" id="stTime">0.00</span></div>
+  <div><span class="k">Energy</span><span class="v" id="stEnergy">–</span></div>
+  <div><span class="k">Energy drift</span><span class="v" id="stDrift">0.000%</span></div>
+  <div><span class="k">Min separation</span><span class="v" id="stMinSep">–</span></div>
+  <div><span class="k">Next impact</span><span class="v" id="stImpact">–</span></div>
+  <div><span class="k">FPS</span><span class="v" id="stFps">–</span></div>
+</div>
+
+<div id="info" class="panel"><b>…</b></div>
+<div id="hint">DRAG to orbit · SCROLL to zoom · RIGHT-DRAG to pan</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+/* ============================== PRESETS ==============================
+   All in natural units, G = 1. These are real solutions / classic
+   initial conditions from the celestial-mechanics literature.        */
+
+const F8 = { x: 0.97000436, y: 0.24308753, vx: 0.93240737, vy: 0.86473146 };
+
+const PRESETS = {
+  figure8: {
+    label: 'Figure-8 Choreography',
+    desc: '<b>Figure-8 orbit</b> (Chenciner &amp; Montgomery, 2000) — three equal masses chase each other along a single figure-eight curve. One of the few known stable periodic solutions of the three-body problem.',
+    camDist: 4.2, h: 0.001,
+    bodies: () => [
+      { m: 1, p: [ F8.x, -F8.y, 0], v: [ F8.vx/2,  F8.vy/2, 0], color: 0xff5f6d },
+      { m: 1, p: [-F8.x,  F8.y, 0], v: [ F8.vx/2,  F8.vy/2, 0], color: 0x4fd1ff },
+      { m: 1, p: [ 0,     0,    0], v: [-F8.vx,   -F8.vy,   0], color: 0xffd166 },
+    ],
+  },
+  butterfly: {
+    label: 'Butterfly Orbit',
+    desc: '<b>Butterfly-I orbit</b> (Šuvakov &amp; Dmitrašinović, 2013) — a zero-angular-momentum periodic solution discovered numerically. The bodies trace delicate butterfly-wing loops before repeating.',
+    camDist: 5.5, h: 0.0008,
+    bodies: () => [
+      { m: 1, p: [-1, 0, 0], v: [ 0.30689,  0.12551, 0], color: 0xff5f6d },
+      { m: 1, p: [ 1, 0, 0], v: [ 0.30689,  0.12551, 0], color: 0x4fd1ff },
+      { m: 1, p: [ 0, 0, 0], v: [-0.61378, -0.25102, 0], color: 0xffd166 },
+    ],
+  },
+  lagrange: {
+    label: 'Lagrange Triangle (perturbed)',
+    desc: '<b>Lagrange’s equilateral solution</b> (1772) — three bodies at the corners of a rotating equilateral triangle. Mathematically exact but unstable: the tiny perturbation added here slowly tears it into chaos. Watch it unravel.',
+    camDist: 7, h: 0.002,
+    bodies: () => {
+      const L = 2, d = L / Math.sqrt(3), om = Math.sqrt(3 * 1 / (L*L*L));
+      const out = [];
+      const cols = [0xff5f6d, 0x4fd1ff, 0xffd166];
+      for (let i = 0; i < 3; i++) {
+        const a = i * 2*Math.PI/3;
+        out.push({
+          m: 1,
+          p: [d*Math.cos(a), d*Math.sin(a), 0],
+          v: [-om*d*Math.sin(a) + (i===0 ? 1e-4 : 0), om*d*Math.cos(a), 0],
+          color: cols[i],
+        });
+      }
+      return out;
+    },
+  },
+  pythagorean: {
+    label: 'Pythagorean (Burrau) Problem',
+    desc: '<b>Burrau’s Pythagorean problem</b> (1913) — masses 3, 4, 5 released from rest at the corners of a 3-4-5 right triangle. After a series of violent close encounters, one body is flung away and the other two escape as a binary.',
+    camDist: 10, h: 0.0004,
+    bodies: () => [
+      { m: 3, p: [ 1,  3, 0], v: [0, 0, 0], color: 0xff5f6d },
+      { m: 4, p: [-2, -1, 0], v: [0, 0, 0], color: 0x4fd1ff },
+      { m: 5, p: [ 1, -1, 0], v: [0, 0, 0], color: 0xffd166 },
+    ],
+  },
+  starsystem: {
+    label: 'Star + Two Planets (3D)',
+    desc: '<b>Hierarchical system</b> — a heavy “star” with two lighter companions on inclined orbits, like a real exoplanet system. This is the regime where the three-body problem becomes <i>practically</i> solvable — the same math used to plan spacecraft trajectories and find Lagrange points.',
+    camDist: 22, h: 0.003,
+    bodies: () => {
+      const M = 50, inc = 18 * Math.PI/180;
+      const v1 = Math.sqrt(M/5), v2 = Math.sqrt(M/10);
+      const p1 = { m: 0.6, p: [5, 0, 0],  v: [0, v1, 0] };
+      const p2 = { m: 1.6, p: [-10, 0, 0], v: [0, -v2*Math.cos(inc), v2*Math.sin(inc)] };
+      // zero total momentum so the system doesn't drift
+      const vs = [
+        -(p1.m*p1.v[0] + p2.m*p2.v[0]) / M,
+        -(p1.m*p1.v[1] + p2.m*p2.v[1]) / M,
+        -(p1.m*p1.v[2] + p2.m*p2.v[2]) / M,
+      ];
+      return [
+        { m: M,    p: [0,0,0],  v: vs,   color: 0xffd166, type: 'sun' },
+        { m: p1.m, p: p1.p,     v: p1.v, color: 0x4fd1ff, type: 'earthlike' },
+        { m: p2.m, p: p2.p,     v: p2.v, color: 0xff5f6d, type: 'saturn' },
+      ];
+    },
+  },
+  solar: {
+    label: 'Our Solar System',
+    desc: '<b>Our Solar System</b> — true mass ratios (Sun = 333,000 M⊕) and true orbital <i>shapes</i>: each planet starts at perihelion with its real eccentricity and inclination. Most orbits really are near-circles (Earth e = 0.017!) — only Mercury (e = 0.21) and Pluto (e = 0.25, tilted 17°) show visibly squashed ellipses; watch them speed up near the Sun (Kepler’s 2nd law). Distances are compressed for viewing. The impact predictor runs this exact physics ahead in real years — the real system is stable: <1% chance of any planetary collision in 5 billion years. The Sun’s own death (red giant, ~5 Gyr) is a nuclear clock gravity can’t see; and light-years measure <i>distance</i> — times here are in years.',
+    camDist: 26, h: 7e-6, yearsPerT: 19.6,
+    bodies: () => {
+      const MS = 333000;
+      // Real orbital ELEMENTS with compressed semi-major axes:
+      //          type        mass(M⊕)  a     ecc    inc°   visR   color
+      const defs = [
+        ['mercury',   0.055,  1.6, 0.206,  7.0, 0.060, 0x9c8e7e],
+        ['venus',     0.815,  2.2, 0.007,  3.4, 0.085, 0xe8c56f],
+        ['earthlike', 1,      2.8, 0.017,  0.0, 0.090, 0x4f9fff],
+        ['mars',      0.107,  3.5, 0.093,  1.9, 0.070, 0xd1603d],
+        ['jupiter',   317.8,  6.0, 0.049,  1.3, 0.330, 0xd8a56f],
+        ['saturn',    95.2,   8.5, 0.057,  2.5, 0.290, 0xe0c58f],
+        ['uranus',    14.5,  11.0, 0.046,  0.8, 0.180, 0x7fd4e0],
+        ['neptune',   17.1,  13.5, 0.010,  1.8, 0.170, 0x4f7fff],
+        ['pluto',     0.0022,15.5, 0.249, 17.2, 0.050, 0xbfb0a3],
+      ];
+      const out = [{ m: MS, p: [0,0,0], v: [0,0,0], color: 0xffd166, type: 'sun', r: 0.55 }];
+      const P = [0, 0, 0];
+      defs.forEach(([type, m, a, e, incDeg, R, color], i) => {
+        // start at perihelion: r = a(1−e), vis-viva speed v² = GM/a·(1+e)/(1−e)
+        const rp = a * (1 - e);
+        const vp = Math.sqrt(MS / a * (1 + e) / (1 - e));
+        const inc = incDeg * Math.PI / 180;
+        // perihelion on local x-axis, orbit inclined about it, then spread by phase
+        let p = [rp, 0, 0];
+        let v = [0, vp * Math.cos(inc), vp * Math.sin(inc)];
+        const ph = i * 2.1, c = Math.cos(ph), s = Math.sin(ph);
+        p = [p[0]*c - p[1]*s, p[0]*s + p[1]*c, p[2]];
+        v = [v[0]*c - v[1]*s, v[0]*s + v[1]*c, v[2]];
+        for (let k = 0; k < 3; k++) P[k] += m * v[k];
+        out.push({ m, p, v, color, type, r: R });
+      });
+      out[0].v = [-P[0]/MS, -P[1]/MS, -P[2]/MS];   // zero total momentum
+      return out;
+    },
+  },
+  chaotic: {
+    label: 'Chaotic (random — new each reset)',
+    desc: '<b>Chaos</b> — random masses, positions and velocities (total momentum zeroed). This is the generic fate of three bodies: no closed-form solution exists (Poincaré, 1890), and microscopic changes in the start produce wildly different futures. Hit <b>Reset</b> for a new universe.',
+    camDist: 9, h: 0.0008,
+    bodies: () => {
+      const cols = [0xff5f6d, 0x4fd1ff, 0xffd166];
+      const bs = [];
+      const types = ['star','sun','earthlike','mars','jupiter','neptune','alien','asteroid'];
+      for (let i = 0; i < 3; i++) {
+        bs.push({
+          m: 0.7 + Math.random()*1.3,
+          p: [(Math.random()-.5)*4, (Math.random()-.5)*4, (Math.random()-.5)*2.5],
+          v: [(Math.random()-.5)*0.8, (Math.random()-.5)*0.8, (Math.random()-.5)*0.5],
+          color: cols[i],
+          type: types[Math.floor(Math.random()*types.length)],
+        });
+      }
+      // zero total momentum + center on COM
+      let M = 0; const P = [0,0,0], C = [0,0,0];
+      for (const b of bs) { M += b.m; for (let k=0;k<3;k++){ P[k]+=b.m*b.v[k]; C[k]+=b.m*b.p[k]; } }
+      for (const b of bs) for (let k=0;k<3;k++){ b.v[k] -= P[k]/M; b.p[k] -= C[k]/M; }
+      return bs;
+    },
+  },
+};
+
+/* ============================== PHYSICS ============================== */
+
+const G = 1, EPS2 = 1e-6;
+let bodies = [];          // { m, pos: [x,y,z], vel: [x,y,z], ... }
+let simTime = 0, E0 = 0, minSepEver = Infinity;
+let baseH = 0.001, yearsPerT = null;
+
+function accelerations(pos, masses) {
+  const n = masses.length, acc = [];
+  for (let i = 0; i < n; i++) acc.push([0,0,0]);
+  for (let i = 0; i < n; i++) {
+    for (let j = i+1; j < n; j++) {
+      const dx = pos[j][0]-pos[i][0], dy = pos[j][1]-pos[i][1], dz = pos[j][2]-pos[i][2];
+      const r2 = dx*dx + dy*dy + dz*dz + EPS2;
+      const inv = 1 / (r2 * Math.sqrt(r2));
+      const fi = G * masses[j] * inv, fj = G * masses[i] * inv;
+      acc[i][0] += fi*dx; acc[i][1] += fi*dy; acc[i][2] += fi*dz;
+      acc[j][0] -= fj*dx; acc[j][1] -= fj*dy; acc[j][2] -= fj*dz;
+    }
+  }
+  return acc;
+}
+
+function rk4Step(h) {
+  const n = bodies.length;
+  const m = bodies.map(b => b.m);
+  const p0 = bodies.map(b => b.pos.slice());
+  const v0 = bodies.map(b => b.vel.slice());
+
+  const a1 = accelerations(p0, m);
+  const p1 = p0.map((p,i) => p.map((x,k) => x + v0[i][k]*h/2));
+  const v1 = v0.map((v,i) => v.map((x,k) => x + a1[i][k]*h/2));
+
+  const a2 = accelerations(p1, m);
+  const p2 = p0.map((p,i) => p.map((x,k) => x + v1[i][k]*h/2));
+  const v2 = v0.map((v,i) => v.map((x,k) => x + a2[i][k]*h/2));
+
+  const a3 = accelerations(p2, m);
+  const p3 = p0.map((p,i) => p.map((x,k) => x + v2[i][k]*h));
+  const v3 = v0.map((v,i) => v.map((x,k) => x + a3[i][k]*h));
+
+  const a4 = accelerations(p3, m);
+
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) {
+      bodies[i].pos[k] += h/6 * (v0[i][k] + 2*v1[i][k] + 2*v2[i][k] + v3[i][k]);
+      bodies[i].vel[k] += h/6 * (a1[i][k] + 2*a2[i][k] + 2*a3[i][k] + a4[i][k]);
+    }
+  }
+  simTime += h;
+}
+
+function minSeparation() {
+  let m = Infinity;
+  for (let i = 0; i < bodies.length; i++)
+    for (let j = i+1; j < bodies.length; j++) {
+      const a = bodies[i].pos, b = bodies[j].pos;
+      const d = Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]);
+      if (d < m) m = d;
+    }
+  return m;
+}
+
+// Timescale of the fastest thing happening right now: for every pair, the
+// orbital/free-fall time sqrt(r³/GM) and the time-to-close r/v_rel.
+function dynTimescale() {
+  let tmin = Infinity;
+  for (let i = 0; i < bodies.length; i++)
+    for (let j = i+1; j < bodies.length; j++) {
+      const a = bodies[i].pos, c = bodies[j].pos;
+      const va = bodies[i].vel, vc = bodies[j].vel;
+      const r = Math.hypot(a[0]-c[0], a[1]-c[1], a[2]-c[2]);
+      const vrel = Math.hypot(va[0]-vc[0], va[1]-vc[1], va[2]-vc[2]);
+      tmin = Math.min(tmin,
+        Math.sqrt(r*r*r / (G * (bodies[i].m + bodies[j].m))),
+        r / (vrel + 1e-9));
+    }
+  return tmin;
+}
+
+// Adaptive: recursively halve the step until it is a small fraction of the
+// system's dynamical timescale. Handles both close encounters (Pythagorean
+// flybys) and very heavy, fast bodies (tight sun binaries) automatically.
+function adaptiveStep(h, depth) {
+  if (depth < 10 && h > 0.02 * dynTimescale()) {
+    adaptiveStep(h/2, depth+1);
+    adaptiveStep(h/2, depth+1);
+  } else {
+    rk4Step(h);
+  }
+}
+
+function totalEnergy() {
+  let E = 0;
+  for (const b of bodies) E += 0.5 * b.m * (b.vel[0]**2 + b.vel[1]**2 + b.vel[2]**2);
+  for (let i = 0; i < bodies.length; i++)
+    for (let j = i+1; j < bodies.length; j++) {
+      const a = bodies[i].pos, c = bodies[j].pos;
+      const r = Math.hypot(a[0]-c[0], a[1]-c[1], a[2]-c[2]);
+      E -= G * bodies[i].m * bodies[j].m / Math.sqrt(r*r + EPS2);
+    }
+  return E;
+}
+
+function centerOfMass() {
+  let M = 0; const c = new THREE.Vector3();
+  for (const b of bodies) { M += b.m; c.x += b.m*b.pos[0]; c.y += b.m*b.pos[1]; c.z += b.m*b.pos[2]; }
+  return c.divideScalar(M);
+}
+
+/* ============================== SCENE ============================== */
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.01, 3000);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+const isMobile = matchMedia('(max-width: 768px)').matches;
+renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.5 : 2));  // GPU headroom on phones
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.25, 0.55, 0.0);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+scene.add(new THREE.AmbientLight(0x223344, 0.6));
+// soft fill so textured planets stay visible even with no sun in the system
+scene.add(new THREE.HemisphereLight(0x8fb8ff, 0x1a1420, 0.55));
+
+// ---- starfield ----
+{
+  const N = 4000, pos = new Float32Array(N*3), col = new Float32Array(N*3);
+  const c = new THREE.Color();
+  for (let i = 0; i < N; i++) {
+    const r = 200 + Math.random()*600;
+    const th = Math.random()*Math.PI*2, ph = Math.acos(2*Math.random()-1);
+    pos[i*3]   = r*Math.sin(ph)*Math.cos(th);
+    pos[i*3+1] = r*Math.sin(ph)*Math.sin(th);
+    pos[i*3+2] = r*Math.cos(ph);
+    c.setHSL(0.55 + Math.random()*0.15, Math.random()*0.4, 0.4 + Math.random()*0.5);
+    col[i*3] = c.r; col[i*3+1] = c.g; col[i*3+2] = c.b;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({
+    size: 1.6, vertexColors: true, sizeAttenuation: true,
+    transparent: true, opacity: 0.85, depthWrite: false,
+  })));
+}
+
+// glow sprite texture (radial gradient)
+function makeGlowTexture() {
+  const s = 128, cv = document.createElement('canvas');
+  cv.width = cv.height = s;
+  const g = cv.getContext('2d');
+  const grad = g.createRadialGradient(s/2, s/2, 0, s/2, s/2, s/2);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.25, 'rgba(255,255,255,0.45)');
+  grad.addColorStop(0.6, 'rgba(255,255,255,0.08)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, s, s);
+  return new THREE.CanvasTexture(cv);
+}
+const glowTex = makeGlowTexture();
+
+/* ==================== PROCEDURAL NOISE (for textures) ==================== */
+
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+}
+
+function makeNoise2D(rand) {
+  const P = 256, perm = new Uint16Array(P*2), vals = new Float32Array(P);
+  const idx = Array.from({length: P}, (_, i) => i);
+  for (let i = P-1; i > 0; i--) { const j = Math.floor(rand()*(i+1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+  for (let i = 0; i < P*2; i++) perm[i] = idx[i & 255];
+  for (let i = 0; i < P; i++) vals[i] = rand();
+  const fade = t => t*t*(3-2*t), lerp = (a,b,t) => a+(b-a)*t;
+  return (x, y) => {
+    const X = Math.floor(x), Y = Math.floor(y);
+    const u = fade(x-X), v = fade(y-Y), xi = X & 255, yi = Y & 255;
+    const a = vals[perm[perm[xi] + yi] & 255];
+    const b = vals[perm[perm[xi+1] + yi] & 255];
+    const c = vals[perm[perm[xi] + yi+1] & 255];
+    const d = vals[perm[perm[xi+1] + yi+1] & 255];
+    return lerp(lerp(a,b,u), lerp(c,d,u), v);
+  };
+}
+
+function makeFbm(rand) {
+  const n = makeNoise2D(rand);
+  return (x, y, oct = 4) => {
+    let f = 0, a = 0.5, tot = 0;
+    for (let i = 0; i < oct; i++) { f += a*n(x,y); tot += a; x *= 2.13; y *= 2.13; a *= 0.5; }
+    return f / tot;
+  };
+}
+
+function canvasTexture(W, H, fn) {
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(W, H), px = img.data;
+  for (let y = 0; y < H; y++) {
+    const v = y / (H-1);
+    for (let x = 0; x < W; x++) {
+      const [r, g, b] = fn(x / W, v);
+      const o = (y*W + x) * 4;
+      px[o] = r*255; px[o+1] = g*255; px[o+2] = b*255; px[o+3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+
+// Jupiter-style banded gas giant with a storm oval. Noise is sampled on a
+// circle (cos/sin of longitude) so the texture wraps seamlessly.
+function gasGiantTexture(seed) {
+  const rand = makeRng(seed), fbm = makeFbm(rand);
+  const stops = [[0.98,0.93,0.83],[0.85,0.70,0.52],[0.78,0.52,0.34],[0.94,0.88,0.75],[0.70,0.55,0.42],[0.90,0.78,0.62]];
+  const bands = 9 + Math.floor(rand()*6), phase = rand()*10;
+  const sTh = rand()*Math.PI*2, sLat = 0.58 + rand()*0.16, sW = 0.05 + rand()*0.03;
+  return canvasTexture(1024, 512, (u, v) => {
+    const th = u * Math.PI * 2;
+    const warp = fbm(Math.cos(th)*2.5 + 9, Math.sin(th)*2.5 + v*7, 4) * 0.10
+               + fbm(Math.cos(th)*7 + 3,  Math.sin(th)*7 + v*24, 3) * 0.035;
+    const k = (v + warp) * bands + phase;
+    const i0 = Math.floor(k), f = k - i0, s = f*f*(3-2*f);
+    const c1 = stops[((i0 % stops.length) + stops.length) % stops.length];
+    const c2 = stops[(((i0+1) % stops.length) + stops.length) % stops.length];
+    let r = c1[0]+(c2[0]-c1[0])*s, g = c1[1]+(c2[1]-c1[1])*s, b = c1[2]+(c2[2]-c1[2])*s;
+    const dth = Math.atan2(Math.sin(th - sTh), Math.cos(th - sTh));
+    const e = (dth*dth)/0.20 + ((v-sLat)*(v-sLat))/(sW*sW);
+    if (e < 1) {
+      const m = (1-e) * (0.7 + 0.3*fbm(dth*8, v*40, 3));
+      r = r*(1-m) + 0.80*m; g = g*(1-m) + 0.34*m; b = b*(1-m) + 0.22*m;
+    }
+    return [r, g, b];
+  });
+}
+
+// Random exotic world: oceans, continents, polar caps — new palette per seed.
+function alienTexture(seed) {
+  const rand = makeRng(seed), fbm = makeFbm(rand);
+  const oc = new THREE.Color().setHSL(rand(), 0.65, 0.28);
+  const od = new THREE.Color().setHSL((oc.getHSL({}).h + 0.05) % 1, 0.7, 0.13);
+  const lc = new THREE.Color().setHSL(rand(), 0.45, 0.40);
+  const lh = new THREE.Color().setHSL(rand(), 0.30, 0.62);
+  const sea = 0.46 + rand()*0.12, tmp = new THREE.Color();
+  return canvasTexture(1024, 512, (u, v) => {
+    const th = u * Math.PI * 2;
+    const h = fbm(Math.cos(th)*2.3 + 5, Math.sin(th)*2.3 + v*4.6, 5)
+            + 0.35 * fbm(Math.cos(th)*6 + 1, Math.sin(th)*6 + v*12, 4) - 0.17;
+    const capEdge = 0.055 + 0.05 * fbm(Math.cos(th)*3, Math.sin(th)*3 + 9, 3);
+    if (v < capEdge || v > 1 - capEdge) return [0.92, 0.95, 0.98];
+    const c = h > sea
+      ? tmp.copy(lc).lerp(lh, Math.min(1, (h - sea) / 0.22))
+      : tmp.copy(oc).lerp(od, Math.min(1, (sea - h) / 0.30));
+    return [c.r, c.g, c.b];
+  });
+}
+
+function rockTexture(seed) {
+  const rand = makeRng(seed), fbm = makeFbm(rand);
+  return canvasTexture(512, 256, (u, v) => {
+    const th = u * Math.PI * 2;
+    const n = 0.45 + 0.45 * fbm(Math.cos(th)*4 + 2, Math.sin(th)*4 + v*8, 5);
+    return [n*0.74, n*0.67, n*0.58];
+  });
+}
+
+/* ==================== REAL TEXTURES (Earth / Moon) ====================
+   NASA-derived planet maps served from the three.js repo (CORS-enabled). */
+
+const PLANET_TEX = 'https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/textures/planets/';
+const texLoader = new THREE.TextureLoader();
+function TEX(url)     { const t = texLoader.load(url); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+function TEXdata(url) { const t = texLoader.load(url); t.anisotropy = 8; return t; }
+
+/* ==================== SUN SHADER ==================== */
+
+const SUN_VERT = /* glsl */`
+  varying vec3 vDir; varying vec3 vN; varying vec3 vW;
+  void main() {
+    vDir = normalize(position);
+    vN = normalize(mat3(modelMatrix) * normal);
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vW = w.xyz;
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }`;
+
+const SUN_FRAG = /* glsl */`
+  uniform float uTime;
+  varying vec3 vDir; varying vec3 vN; varying vec3 vW;
+  // Ashima simplex noise
+  vec3 mod289(vec3 x){return x - floor(x*(1.0/289.0))*289.0;}
+  vec4 mod289(vec4 x){return x - floor(x*(1.0/289.0))*289.0;}
+  vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+  vec4 taylorInvSqrt(vec4 r){return 1.79284291400159 - 0.85373472095314*r;}
+  float snoise(vec3 v){
+    const vec2 C = vec2(1.0/6.0, 1.0/3.0);
+    const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+    vec3 i = floor(v + dot(v, C.yyy));
+    vec3 x0 = v - i + dot(i, C.xxx);
+    vec3 g = step(x0.yzx, x0.xyz);
+    vec3 l = 1.0 - g;
+    vec3 i1 = min(g.xyz, l.zxy);
+    vec3 i2 = max(g.xyz, l.zxy);
+    vec3 x1 = x0 - i1 + C.xxx;
+    vec3 x2 = x0 - i2 + C.yyy;
+    vec3 x3 = x0 - D.yyy;
+    i = mod289(i);
+    vec4 p = permute(permute(permute(i.z + vec4(0.0,i1.z,i2.z,1.0)) + i.y + vec4(0.0,i1.y,i2.y,1.0)) + i.x + vec4(0.0,i1.x,i2.x,1.0));
+    float n_ = 0.142857142857;
+    vec3 ns = n_ * D.wyz - D.xzx;
+    vec4 j = p - 49.0*floor(p*ns.z*ns.z);
+    vec4 x_ = floor(j*ns.z);
+    vec4 y_ = floor(j - 7.0*x_);
+    vec4 x = x_*ns.x + ns.yyyy;
+    vec4 y = y_*ns.x + ns.yyyy;
+    vec4 h = 1.0 - abs(x) - abs(y);
+    vec4 b0 = vec4(x.xy, y.xy);
+    vec4 b1 = vec4(x.zw, y.zw);
+    vec4 s0 = floor(b0)*2.0 + 1.0;
+    vec4 s1 = floor(b1)*2.0 + 1.0;
+    vec4 sh = -step(h, vec4(0.0));
+    vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy;
+    vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww;
+    vec3 p0 = vec3(a0.xy, h.x);
+    vec3 p1 = vec3(a0.zw, h.y);
+    vec3 p2 = vec3(a1.xy, h.z);
+    vec3 p3 = vec3(a1.zw, h.w);
+    vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+    p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+    vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+    m = m*m;
+    return 42.0*dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+  }
+  float fbm(vec3 p){
+    float f = 0.0, a = 0.5;
+    for (int i = 0; i < 5; i++) { f += a*snoise(p); p *= 2.03; a *= 0.55; }
+    return f;
+  }
+  void main() {
+    float n1 = fbm(vDir*3.0 + vec3(0.0, 0.0, uTime*0.05));
+    float n2 = fbm(vDir*9.0 - vec3(uTime*0.09, 0.0, 0.0));
+    float t = clamp(0.5 + n1*0.6 + n2*0.4, 0.0, 1.0);
+    vec3 col = mix(vec3(0.45, 0.06, 0.0), vec3(1.0, 0.45, 0.05), smoothstep(0.05, 0.65, t));
+    col = mix(col, vec3(1.0, 0.96, 0.78), smoothstep(0.6, 0.95, t));
+    vec3 V = normalize(cameraPosition - vW);
+    float mu = clamp(dot(normalize(vN), V), 0.0, 1.0);   // limb darkening
+    col *= 0.5 + 0.5*pow(mu, 0.55);
+    gl_FragColor = vec4(col * 1.7, 1.0);
+  }`;
+
+// thin fresnel rim — reads as an atmosphere through a telescope
+function makeAtmosphere(radius, color) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(color) } },
+    vertexShader: /* glsl */`
+      varying vec3 vN; varying vec3 vW;
+      void main() {
+        vN = normalize(mat3(modelMatrix) * normal);
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vW = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uColor; varying vec3 vN; varying vec3 vW;
+      void main() {
+        vec3 V = normalize(cameraPosition - vW);
+        float f = pow(1.0 - abs(dot(normalize(vN), V)), 3.5);
+        gl_FragColor = vec4(uColor, f * 0.85);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  return new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 32), mat);
+}
+
+/* ==================== BODY TYPE BUILDERS ====================
+   Each returns a Group; may set b.update(dt) and b.alignVel.  */
+
+function makeGlowSprite(color, scale, opacity = 0.9) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, color, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  s.scale.setScalar(scale);
+  return s;
+}
+
+function buildStar(b, R) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(R, 48, 32),
+    new THREE.MeshStandardMaterial({
+      color: b.colorObj, emissive: b.colorObj, emissiveIntensity: 2.4,
+      roughness: 0.3, metalness: 0.1,
+    })));
+  g.add(makeGlowSprite(b.color, R * 10));
+  g.add(new THREE.PointLight(b.color, 6, 60, 1.6));
+  return g;
+}
+
+function buildSun(b, R) {
+  R *= 1.5;
+  const g = new THREE.Group();
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: Math.random() * 100 } },
+    vertexShader: SUN_VERT, fragmentShader: SUN_FRAG,
+  });
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(R, 64, 48), mat));
+  g.add(makeGlowSprite(0xffa030, R * 9, 0.85));
+  g.add(new THREE.PointLight(0xfff0d8, 40, 0, 1.8));
+  b.update = dt => { mat.uniforms.uTime.value += dt; };
+  return g;
+}
+
+function buildEarth(b, R) {
+  const g = new THREE.Group();
+  const globe = new THREE.Mesh(new THREE.SphereGeometry(R, 64, 48),
+    new THREE.MeshPhongMaterial({
+      map: TEX(PLANET_TEX + 'earth_atmos_2048.jpg'),
+      specularMap: TEXdata(PLANET_TEX + 'earth_specular_2048.jpg'),
+      normalMap: TEXdata(PLANET_TEX + 'earth_normal_2048.jpg'),
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      specular: 0x444444, shininess: 18,
+    }));
+  const clouds = new THREE.Mesh(new THREE.SphereGeometry(R * 1.02, 48, 32),
+    new THREE.MeshLambertMaterial({
+      map: TEX(PLANET_TEX + 'earth_clouds_1024.png'),
+      transparent: true, depthWrite: false,
+    }));
+  g.add(globe, clouds, makeAtmosphere(R * 1.15, 0x4f9fff));
+  b.update = dt => { globe.rotation.y += dt * 0.10; clouds.rotation.y += dt * 0.145; };
+  return g;
+}
+
+function buildMoon(b, R) {
+  R *= 0.85;
+  const g = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 32),
+    new THREE.MeshStandardMaterial({ map: TEX(PLANET_TEX + 'moon_1024.jpg'), roughness: 1 }));
+  g.add(mesh);
+  b.update = dt => { mesh.rotation.y += dt * 0.05; };
+  return g;
+}
+
+function buildGasGiant(b, R) {
+  R *= 1.4;
+  const g = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(R, 64, 48),
+    new THREE.MeshStandardMaterial({ map: gasGiantTexture((Math.random()*1e9)|0), roughness: 0.9 }));
+  mesh.scale.y = 0.93;   // oblate, like real gas giants
+  g.add(mesh, makeAtmosphere(R * 1.10, 0xd8b28a));
+  b.update = dt => { mesh.rotation.y += dt * 0.25; };
+  return g;
+}
+
+function buildAlien(b, R) {
+  const g = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(R, 64, 48),
+    new THREE.MeshStandardMaterial({ map: alienTexture((Math.random()*1e9)|0), roughness: 0.85 }));
+  g.add(mesh, makeAtmosphere(R * 1.14, new THREE.Color().setHSL(Math.random(), 0.7, 0.6)));
+  b.update = dt => { mesh.rotation.y += dt * 0.12; };
+  return g;
+}
+
+function buildAsteroid(b, R) {
+  R *= 0.8;
+  const rand = makeRng((Math.random()*1e9)|0), fbm = makeFbm(rand);
+  const geo = new THREE.IcosahedronGeometry(R, 4);
+  const pos = geo.getAttribute('position');
+  const craters = [];
+  for (let i = 0; i < 6; i++)
+    craters.push([new THREE.Vector3().randomDirection(), 0.25 + rand()*0.35, 0.10 + rand()*0.12]);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    let r = 1 + 0.5 * (fbm(v.x*1.6 + v.z*0.8 + 7, v.y*1.6 + v.z*1.2 + 3, 4) - 0.5)
+              + 0.16 * (fbm(v.x*5 + 1, v.y*5 + v.z*3, 3) - 0.5);
+    for (const [c, ang, depth] of craters) {
+      const d = v.angleTo(c);
+      if (d < ang) { const t = d / ang; r -= depth * Math.pow(Math.cos(t * Math.PI / 2), 2); }
+    }
+    v.multiplyScalar(R * Math.max(0.45, r));
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    map: rockTexture((Math.random()*1e9)|0), color: 0xb8ab98, roughness: 0.97,
+  }));
+  const g = new THREE.Group();
+  g.add(mesh);
+  b.update = dt => { mesh.rotation.y += dt * 0.30; mesh.rotation.x += dt * 0.11; };
+  return g;
+}
+
+function buildShuttle(b, R) {
+  const g = new THREE.Group(), S = R * 6;   // nose points +X
+  const white = new THREE.MeshStandardMaterial({ color: 0xf5f5f7, roughness: 0.4, metalness: 0.1 });
+  const dark  = new THREE.MeshStandardMaterial({ color: 0x22262e, roughness: 0.6 });
+  const gray  = new THREE.MeshStandardMaterial({ color: 0x8a9099, roughness: 0.5, metalness: 0.6 });
+
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11*S, 0.13*S, 0.62*S, 24), white);
+  body.rotation.z = Math.PI / 2;
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.11*S, 24, 16), dark);
+  nose.position.x = 0.30*S; nose.scale.x = 1.9;
+  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.055*S, 16, 12), dark);
+  cockpit.position.set(0.20*S, 0.085*S, 0);
+
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(0.06*S, 0); wingShape.lineTo(-0.30*S, 0.30*S); wingShape.lineTo(-0.30*S, 0);
+  wingShape.closePath();
+  const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.022*S, bevelEnabled: false });
+  const wingL = new THREE.Mesh(wingGeo, white); wingL.rotation.x = -Math.PI/2; wingL.position.y = -0.03*S;
+  const wingR = new THREE.Mesh(wingGeo, white); wingR.rotation.x =  Math.PI/2; wingR.position.y = -0.03*S + 0.022*S;
+
+  const tailShape = new THREE.Shape();
+  tailShape.moveTo(-0.18*S, 0); tailShape.lineTo(-0.31*S, 0.22*S); tailShape.lineTo(-0.31*S, 0);
+  tailShape.closePath();
+  const tail = new THREE.Mesh(new THREE.ExtrudeGeometry(tailShape, { depth: 0.015*S, bevelEnabled: false }), white);
+  tail.position.set(0, 0.08*S, -0.0075*S);
+
+  const engines = new THREE.Group();
+  for (const [ey, ez] of [[0.05, 0], [-0.04, 0.06], [-0.04, -0.06]]) {
+    const e = new THREE.Mesh(new THREE.ConeGeometry(0.045*S, 0.09*S, 16), gray);
+    e.rotation.z = Math.PI / 2;
+    e.position.set(-0.33*S, ey*S, ez*S);
+    engines.add(e);
+  }
+  const flame = makeGlowSprite(0xff8830, 0.30*S, 0.8);
+  flame.position.x = -0.40*S;
+
+  g.add(body, nose, cockpit, wingL, wingR, tail, engines, flame);
+  b.alignVel = true;   // fly nose-first along the velocity vector
+  return g;
+}
+
+/* ---- the rest of the solar system (NASA-derived maps, threex.planets CDN) ---- */
+
+const PLANETS_CDN = 'https://raw.githubusercontent.com/jeromeetienne/threex.planets/master/images/';
+
+// generic textured planet: optional size multiplier, oblateness, axial tilt,
+// atmosphere rim color, spin rate, and Saturn-style rings
+function texPlanet(file, opt = {}) {
+  return function (b, R) {
+    R *= opt.rmul ?? 1;
+    const g = new THREE.Group(), inner = new THREE.Group();
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(R, 64, 48),
+      new THREE.MeshStandardMaterial({ map: TEX(PLANETS_CDN + file), roughness: 0.9 }));
+    if (opt.oblate) mesh.scale.y = opt.oblate;
+    inner.add(mesh);
+    if (opt.ring) {
+      const rg = new THREE.RingGeometry(R*1.35, R*2.35, 96, 1);
+      // remap UVs radially so the ring strip texture reads inner→outer edge
+      const p = rg.getAttribute('position'), uv = rg.getAttribute('uv');
+      for (let i = 0; i < uv.count; i++) {
+        const r = Math.hypot(p.getX(i), p.getY(i));
+        uv.setXY(i, (r - R*1.35) / R, 0.5);
+      }
+      const ring = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({
+        map: TEX(PLANETS_CDN + 'saturnringcolor.jpg'),
+        alphaMap: TEXdata(PLANETS_CDN + 'saturnringpattern.gif'),
+        transparent: true, side: THREE.DoubleSide, depthWrite: false,
+      }));
+      ring.rotation.x = -Math.PI / 2;
+      inner.add(ring);
+    }
+    if (opt.tilt) inner.rotation.z = opt.tilt;
+    if (opt.atmo) g.add(makeAtmosphere(R * 1.13, opt.atmo));
+    g.add(inner);
+    b.update = dt => { mesh.rotation.y += dt * (opt.spin ?? 0.15); };
+    return g;
+  };
+}
+
+/* Stored masses are in Earth masses (Earth = 1) — real ratios for all
+   solar-system bodies. The suns are scaled down from the real 333,000 M⊕
+   so orbital speeds stay watchable; the Glowing Star is a "stronger sun". */
+const BODY_TYPES = {
+  star:      { label: 'Glowing Star (strong sun)', group: 'Stars', mass: 10000, rmul: 1.0, build: buildStar },
+  sun:       { label: 'Sun (realistic)',           group: 'Stars', mass: 5000,  rmul: 1.5, build: buildSun },
+
+  mercury:   { label: 'Mercury', group: 'Solar System', mass: 0.055,  rmul: 0.70, build: texPlanet('mercurymap.jpg', { rmul: 0.70, spin: 0.05 }) },
+  venus:     { label: 'Venus',   group: 'Solar System', mass: 0.815,  rmul: 0.95, build: texPlanet('venusmap.jpg',   { rmul: 0.95, spin: 0.03, atmo: 0xd8c08a }) },
+  earthlike: { label: 'Earth',   group: 'Solar System', mass: 1,      rmul: 1.0,  build: buildEarth },
+  moon:      { label: 'Moon',    group: 'Solar System', mass: 0.0123, rmul: 0.85, build: buildMoon },
+  mars:      { label: 'Mars',    group: 'Solar System', mass: 0.107,  rmul: 0.80, build: texPlanet('marsmap1k.jpg',  { rmul: 0.80, spin: 0.12, atmo: 0xc07a55 }) },
+  jupiter:   { label: 'Jupiter', group: 'Solar System', mass: 317.8,  rmul: 1.60, build: texPlanet('jupitermap.jpg', { rmul: 1.60, spin: 0.30, oblate: 0.94, tilt: 0.05 }) },
+  saturn:    { label: 'Saturn',  group: 'Solar System', mass: 95.2,   rmul: 1.45, build: texPlanet('saturnmap.jpg',  { rmul: 1.45, spin: 0.28, oblate: 0.93, ring: true, tilt: 0.47 }) },
+  uranus:    { label: 'Uranus',  group: 'Solar System', mass: 14.5,   rmul: 1.15, build: texPlanet('uranusmap.jpg',  { rmul: 1.15, spin: 0.20, atmo: 0x7fd4e0, tilt: 1.71 }) },
+  neptune:   { label: 'Neptune', group: 'Solar System', mass: 17.1,   rmul: 1.12, build: texPlanet('neptunemap.jpg', { rmul: 1.12, spin: 0.22, atmo: 0x4f7fff, tilt: 0.49 }) },
+  pluto:     { label: 'Pluto',   group: 'Solar System', mass: 0.0022, rmul: 0.55, build: texPlanet('plutomap1k.jpg', { rmul: 0.55, spin: 0.04 }) },
+
+  gasgiant:  { label: 'Gas Giant (procedural)', group: 'Other Worlds', mass: 200,    rmul: 1.4, build: buildGasGiant },
+  alien:     { label: 'Alien Planet (random)',  group: 'Other Worlds', mass: 2,      rmul: 1.0, build: buildAlien },
+  asteroid:  { label: 'Asteroid',               group: 'Other Worlds', mass: 0.0005, rmul: 0.8, build: buildAsteroid },
+
+  shuttle:   { label: 'Space Shuttle',          group: 'Craft', mass: 1e-6, rmul: 0.6, build: buildShuttle },
+};
+
+/* ---- body visuals (typed mesh + trail + arrow) ---- */
+
+let maxTrail = 1600;
+
+function disposeVisual(b) {
+  if (!b.mesh) return;
+  scene.remove(b.mesh);
+  b.mesh.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      if (o.material.map && o.material.map !== glowTex) o.material.map.dispose();
+      o.material.dispose();
+    }
+  });
+  b.mesh = null;
+}
+
+function setBodyType(b, type) {
+  b.type = type;
+  disposeVisual(b);
+  b.update = null;
+  b.alignVel = false;
+  b.mesh = BODY_TYPES[type].build(b, b.rBase ?? 0.10 * Math.cbrt(b.m0));
+  b.mesh.scale.setScalar(visScale(b));
+  b.mesh.position.set(b.pos[0], b.pos[1], b.pos[2]);
+  scene.add(b.mesh);
+}
+
+function buildBodyVisual(b) {
+  b.colorObj = new THREE.Color(b.color);
+
+  // trail: ring buffer, vertex colors fade to black + additive blending
+  const tg = new THREE.BufferGeometry();
+  tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxTrail*3), 3));
+  tg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(maxTrail*3), 3));
+  tg.setDrawRange(0, 0);
+  const trailLine = new THREE.Line(tg, new THREE.LineBasicMaterial({
+    vertexColors: true, transparent: true, opacity: 0.9,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  trailLine.frustumCulled = false;
+
+  const arrow = new THREE.ArrowHelper(
+    new THREE.Vector3(1,0,0), new THREE.Vector3(), 1, b.color, 0.15, 0.08);
+  arrow.visible = false;
+
+  scene.add(trailLine, arrow);
+  b.trailLine = trailLine;
+  b.trailPts = [];          // array of [x,y,z]
+  b.arrow = arrow;
+
+  setBodyType(b, b.type || 'star');
+}
+
+function updateTrailGeometry(b) {
+  const pts = b.trailPts, n = pts.length;
+  const pAttr = b.trailLine.geometry.getAttribute('position');
+  const cAttr = b.trailLine.geometry.getAttribute('color');
+  for (let i = 0; i < n; i++) {
+    pAttr.array[i*3]   = pts[i][0];
+    pAttr.array[i*3+1] = pts[i][1];
+    pAttr.array[i*3+2] = pts[i][2];
+    const f = Math.pow(i / Math.max(1, n-1), 1.6);   // fade tail → head
+    cAttr.array[i*3]   = b.colorObj.r * f;
+    cAttr.array[i*3+1] = b.colorObj.g * f;
+    cAttr.array[i*3+2] = b.colorObj.b * f;
+  }
+  pAttr.needsUpdate = cAttr.needsUpdate = true;
+  b.trailLine.geometry.setDrawRange(0, n);
+}
+
+/* ==================== COLLISIONS + IMPACT EFFECTS ====================
+   Real physics: bodies that touch merge inelastically. Momentum is
+   conserved exactly; the lost kinetic energy is what you see radiated
+   as the flash, shockwave and debris.                                 */
+
+const effects = [];
+
+function collisionRadius(b) {
+  return (b.rBase ?? 0.10 * Math.cbrt(b.m0)) * (BODY_TYPES[b.type].rmul || 1) * visScale(b);
+}
+
+function spawnImpact(pos, colA, colB, vRel, radius) {
+  const group = new THREE.Group();
+  group.position.copy(pos);
+  scene.add(group);
+
+  // core flash
+  const flash = makeGlowSprite(0xfff2cc, radius * 8, 1.0);
+  group.add(flash);
+
+  // expanding shock shell
+  const shellMat = new THREE.MeshBasicMaterial({
+    color: 0xffcc88, transparent: true, opacity: 0.5,
+    blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false,
+  });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), shellMat);
+  shell.scale.setScalar(radius);
+  group.add(shell);
+
+  // debris cloud — speeds scale with the impact velocity
+  const N = 420, spd = Math.max(0.4, vRel * 0.35);
+  const pp = new Float32Array(N*3), vv = new Float32Array(N*3), cc = new Float32Array(N*3);
+  const c1 = new THREE.Color(colA), c2 = new THREE.Color(colB), hot = new THREE.Color(0xffaa33);
+  const tmp = new THREE.Color(), dir = new THREE.Vector3();
+  for (let i = 0; i < N; i++) {
+    dir.randomDirection();
+    const s = spd * (0.25 + Math.random() * 1.25);
+    pp[i*3] = dir.x*radius*0.6; pp[i*3+1] = dir.y*radius*0.6; pp[i*3+2] = dir.z*radius*0.6;
+    vv[i*3] = dir.x*s; vv[i*3+1] = dir.y*s; vv[i*3+2] = dir.z*s;
+    tmp.copy(Math.random() < 0.5 ? c1 : c2).lerp(hot, Math.random() * 0.8);
+    cc[i*3] = tmp.r; cc[i*3+1] = tmp.g; cc[i*3+2] = tmp.b;
+  }
+  const dg = new THREE.BufferGeometry();
+  dg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+  dg.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+  const dMat = new THREE.PointsMaterial({
+    size: Math.max(0.02, radius * 0.18), vertexColors: true, transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const debris = new THREE.Points(dg, dMat);
+  debris.frustumCulled = false;
+  group.add(debris);
+
+  effects.push({
+    t: 0, life: 2.6,
+    update(dt) {
+      this.t += dt;
+      const k = this.t / this.life;
+      flash.material.opacity = Math.max(0, 1 - this.t / 0.35);
+      flash.scale.setScalar(radius * 8 * (1 + this.t * 5));
+      shell.scale.setScalar(radius * (1 + this.t * (6 + spd * 4)));
+      shellMat.opacity = Math.max(0, 0.5 * (1 - this.t / 0.9));
+      const pa = dg.getAttribute('position');
+      for (let i = 0; i < N*3; i++) {
+        pp[i] += vv[i] * dt;
+        vv[i] *= (1 - 0.35 * dt);          // gentle drag so the cloud lingers
+      }
+      pa.needsUpdate = true;
+      dMat.opacity = Math.max(0, 1 - k * k);
+      if (this.t >= this.life) {
+        scene.remove(group);
+        dg.dispose(); dMat.dispose();
+        shell.geometry.dispose(); shellMat.dispose();
+        flash.material.dispose();
+        return false;
+      }
+      return true;
+    },
+  });
+}
+
+function handleCollisions() {
+  for (let i = 0; i < bodies.length; i++) {
+    for (let j = i + 1; j < bodies.length; j++) {
+      const a = bodies[i], c = bodies[j];
+      const d = Math.hypot(a.pos[0]-c.pos[0], a.pos[1]-c.pos[1], a.pos[2]-c.pos[2]);
+      if (d < (collisionRadius(a) + collisionRadius(c)) * 0.85) {
+        mergeBodies(i, j);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function mergeBodies(i, j) {
+  let big = bodies[i], small = bodies[j];
+  if (small.m > big.m) [big, small] = [small, big];
+  const M = big.m + small.m;
+
+  const vRel = Math.hypot(big.vel[0]-small.vel[0], big.vel[1]-small.vel[1], big.vel[2]-small.vel[2]);
+  const impact = new THREE.Vector3(
+    (big.pos[0]*big.m + small.pos[0]*small.m) / M,
+    (big.pos[1]*big.m + small.pos[1]*small.m) / M,
+    (big.pos[2]*big.m + small.pos[2]*small.m) / M);
+  spawnImpact(impact, big.color, small.color, vRel,
+    collisionRadius(big) + collisionRadius(small));
+
+  // perfectly inelastic merger: momentum conserved, mass-weighted position
+  for (let k = 0; k < 3; k++) {
+    big.vel[k] = (big.vel[k]*big.m + small.vel[k]*small.m) / M;
+    big.pos[k] = (big.pos[k]*big.m + small.pos[k]*small.m) / M;
+  }
+  big.m = M;
+  big.mesh.scale.setScalar(visScale(big));
+
+  // remove the absorbed body
+  disposeVisual(small);
+  scene.remove(small.trailLine, small.arrow);
+  small.trailLine.geometry.dispose(); small.trailLine.material.dispose();
+  bodies.splice(bodies.indexOf(small), 1);
+
+  buildMassSliders();
+  E0 = totalEnergy();          // KE was radiated in the impact — re-base
+  minSepEver = Infinity;
+  schedulePrediction();
+
+  const kinds = `${BODY_TYPES[big.type].label} + ${BODY_TYPES[small.type].label}`;
+  ui.info.innerHTML = `<b>💥 Impact!</b> ${kinds} collided at speed ${vRel.toFixed(2)} and merged. ` +
+    `Momentum was conserved exactly; the kinetic energy difference was radiated away — ` +
+    `that's the flash and debris you saw. ${bodies.length} bodies remain.`;
+}
+
+/* ==================== COLLISION PREDICTION ====================
+   A ghost copy of the system is integrated forward with the exact same
+   physics (same integrator, same collision rule) inside a wall-time
+   budget. First predicted impact — which bodies, and when — is shown in
+   the stats panel. Times are converted to real years when the system has
+   a calibration (the Solar System preset: Earth's orbit = 1 year).     */
+
+let lastPredAt = 0;
+
+const fmtT = dt => {
+  if (yearsPerT) {
+    const y = dt * yearsPerT;
+    return (y >= 1000 ? Math.round(y).toLocaleString() : +y.toPrecision(3)) + ' yr';
+  }
+  return 't ' + (+dt.toPrecision(3));
+};
+
+function runPrediction(budgetMs = 110) {
+  lastPredAt = performance.now();
+  const el = document.getElementById('stImpact');
+  if (bodies.length < 2) { el.textContent = '–'; return; }
+
+  const saved = bodies, savedT = simTime;
+  bodies = saved.map(b => ({
+    m: b.m, m0: b.m0, type: b.type, rBase: b.rBase,
+    pos: b.pos.slice(), vel: b.vel.slice(),
+  }));
+
+  const start = performance.now();
+  let hit = null;
+  outer:
+  while (performance.now() - start < budgetMs) {
+    for (let s = 0; s < 8; s++) {
+      adaptiveStep(baseH, 0);
+      for (let a = 0; a < bodies.length; a++) {
+        for (let c = a + 1; c < bodies.length; c++) {
+          const A = bodies[a], C = bodies[c];
+          const d = Math.hypot(A.pos[0]-C.pos[0], A.pos[1]-C.pos[1], A.pos[2]-C.pos[2]);
+          if (d < (collisionRadius(A) + collisionRadius(C)) * 0.85) {
+            hit = { t: simTime - savedT, a, c };
+            break outer;
+          }
+        }
+      }
+    }
+  }
+  const reached = simTime - savedT;
+  bodies = saved;
+  simTime = savedT;
+
+  const short = i => BODY_TYPES[saved[i].type].label.split(' (')[0];
+  el.textContent = hit
+    ? `${fmtT(hit.t)} — ${short(hit.a)} × ${short(hit.c)}`
+    : `none in ${fmtT(reached)}`;
+  el.style.color = hit ? '#ff9f7f' : '#9fe8b0';
+}
+
+let predTimer = null;
+function schedulePrediction() {
+  clearTimeout(predTimer);
+  predTimer = setTimeout(() => runPrediction(), 350);
+}
+
+/* ============================== SETUP / RESET ============================== */
+
+const ui = {
+  preset:  document.getElementById('preset'),
+  speed:   document.getElementById('speed'),
+  trail:   document.getElementById('trail'),
+  bloom:   document.getElementById('bloom'),
+  follow:  document.getElementById('follow'),
+  vectors: document.getElementById('vectors'),
+  play:    document.getElementById('playpause'),
+  reset:   document.getElementById('reset'),
+  info:    document.getElementById('info'),
+};
+for (const [key, p] of Object.entries(PRESETS)) {
+  const o = document.createElement('option');
+  o.value = key; o.textContent = p.label;
+  ui.preset.appendChild(o);
+}
+
+let running = true;
+let currentKey = 'figure8';
+
+function loadPreset(key) {
+  currentKey = key;
+  const P = PRESETS[key];
+
+  // tear down old visuals + any in-flight impact effects
+  for (const b of bodies) {
+    disposeVisual(b);
+    scene.remove(b.trailLine, b.arrow);
+    b.trailLine.geometry.dispose(); b.trailLine.material.dispose();
+  }
+  for (const e of effects) { e.t = e.life; e.update(0); }
+  effects.length = 0;
+
+  bodies = P.bodies().map(d => ({
+    m: d.m, m0: d.m, pos: d.p.slice(), vel: d.v.slice(),
+    color: d.color, type: d.type || 'star', rBase: d.r,
+  }));
+  yearsPerT = P.yearsPerT || null;
+  baseH = P.h;
+  simTime = 0;
+  minSepEver = Infinity;
+
+  maxTrail = parseInt(ui.trail.value);
+  for (const b of bodies) buildBodyVisual(b);
+
+  E0 = totalEnergy();
+  ui.info.innerHTML = P.desc;
+  buildMassSliders();
+
+  camera.position.set(P.camDist * 0.55, P.camDist * 0.4, P.camDist);
+  controls.target.set(0, 0, 0);
+  document.getElementById('stabilize').classList.remove('attn');
+  schedulePrediction();
+}
+
+/* ---- per-body gravitational pull (mass) sliders ----
+   Log scale 0.05 → 100 so both planets and heavy stars are reachable.
+   Changing a mass mid-flight re-bases the energy-drift reference,
+   since altering the system's energy is now intentional.            */
+
+const MASS_MIN = 1e-6, MASS_MAX = 10000;
+const massToT = m => Math.log(m / MASS_MIN) / Math.log(MASS_MAX / MASS_MIN);
+const tToMass = t => MASS_MIN * Math.pow(MASS_MAX / MASS_MIN, t);
+const formatMass = m => String(m >= 100 ? Math.round(m) : +m.toPrecision(3));
+
+// visual size still follows cbrt(mass) but is clamped so a 10,000× mass
+// change doesn't fill the screen or vanish to a pixel
+const visScale = b => Math.min(3.5, Math.max(0.35, Math.cbrt(b.m / b.m0)));
+
+function applyMass(b, m, slider, box) {
+  b.m = Math.min(500000, Math.max(1e-9, m));
+  slider.value = Math.min(1, Math.max(0, massToT(b.m)));
+  box.value = formatMass(b.m);
+  b.mesh.scale.setScalar(visScale(b));
+  E0 = totalEnergy();          // new baseline: mass change = new system
+  minSepEver = Infinity;
+  schedulePrediction();
+}
+
+function buildMassSliders() {
+  const wrap = document.getElementById('massRows');
+  wrap.innerHTML = '';
+  bodies.forEach(b => {
+    const group = document.createElement('div');
+    group.className = 'body-group';
+
+    // row 1: color dot + appearance selector
+    const typeRow = document.createElement('div');
+    typeRow.className = 'body-row';
+    const dot = document.createElement('span');
+    dot.className = 'body-dot';
+    dot.style.background = dot.style.color = '#' + b.colorObj.getHexString();
+    const typeSel = document.createElement('select');
+    const groups = {};
+    for (const [key, t] of Object.entries(BODY_TYPES)) {
+      if (!groups[t.group]) {
+        groups[t.group] = document.createElement('optgroup');
+        groups[t.group].label = t.group;
+        typeSel.appendChild(groups[t.group]);
+      }
+      const o = document.createElement('option');
+      o.value = key; o.textContent = t.label;
+      groups[t.group].appendChild(o);
+    }
+    // row 2: gravitational pull (mass) — slider + editable value box
+    const massRow = document.createElement('div');
+    massRow.className = 'body-row';
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = 0; slider.max = 1; slider.step = 0.001;
+    slider.value = Math.min(1, Math.max(0, massToT(b.m)));
+    const box = document.createElement('input');
+    box.type = 'number';
+    box.step = 'any'; box.min = '0';
+    box.title = 'Mass in Earth masses — type any value';
+    box.value = formatMass(b.m);
+    slider.addEventListener('input', () => applyMass(b, tToMass(+slider.value), slider, box));
+    box.addEventListener('change', () => {
+      const v = parseFloat(box.value);
+      if (isFinite(v) && v > 0) applyMass(b, v, slider, box);
+      else box.value = formatMass(b.m);
+    });
+    massRow.append(slider, box);
+
+    typeSel.value = b.type;
+    typeSel.addEventListener('change', () => {
+      setBodyType(b, typeSel.value);
+      // adopt the stored real mass of the chosen body type
+      const def = BODY_TYPES[typeSel.value].mass;
+      if (def != null) applyMass(b, def, slider, box);
+      b.arrow.visible = ui.vectors.checked;
+      // pause so the whole system can be configured before gravity acts
+      if (running) {
+        running = false;
+        ui.play.textContent = 'Play';
+      }
+      document.getElementById('stabilize').classList.add('attn');
+      ui.info.innerHTML = `<b>⏸ Paused while you build your system.</b> Pick a type and gravity
+        for each body, then press the glowing <b>Stabilize</b> button — it computes the orbital
+        velocities your new masses need (two suns become a revolving binary, planets get circular
+        orbits) so nothing crashes straight in. Plain <b>Play</b> keeps the old velocities.`;
+    });
+    typeRow.append(dot, typeSel);
+
+    group.append(typeRow, massRow);
+    wrap.appendChild(group);
+  });
+}
+
+/* ---- orbit stabilizer ----
+   Recomputes velocities for circular orbits given the CURRENT masses and
+   positions. Two comparable heavy bodies become a mutual binary; a light
+   third body gets a circumbinary orbit. With one dominant mass, the others
+   become its satellites. Total momentum is zeroed so nothing drifts.      */
+
+function stabilizeOrbits() {
+  if (bodies.length < 2) return;
+  const sorted = [...bodies].sort((x, y) => y.m - x.m);
+  const A = sorted[0], B = sorted[1], C = sorted[2] || null;
+
+  const vsub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+  const vlen = a => Math.hypot(a[0], a[1], a[2]);
+  const perp = d => {                                  // unit vector ⟂ to d, prograde
+    let t = [-d[1], d[0], 0];
+    if (Math.hypot(t[0], t[1], t[2]) < 1e-9) t = [0, -d[2], d[1]];
+    const l = Math.hypot(t[0], t[1], t[2]);
+    return [t[0]/l, t[1]/l, t[2]/l];
+  };
+
+  let note = '', omegaMax = 0;
+  if (C && B.m / A.m > 0.2) {
+    // two comparable suns → mutual binary; light body circles the pair
+    const d = vsub(B.pos, A.pos), r = vlen(d), t = perp(d);
+    const v = Math.sqrt(G * (A.m + B.m) / r);
+    omegaMax = Math.sqrt(G * (A.m + B.m) / (r*r*r));
+    for (let k = 0; k < 3; k++) {
+      A.vel[k] = -t[k] * v * B.m / (A.m + B.m);
+      B.vel[k] =  t[k] * v * A.m / (A.m + B.m);
+    }
+    const Mab = A.m + B.m;
+    const com = [0,1,2].map(k => (A.pos[k]*A.m + B.pos[k]*B.m) / Mab);
+    let rc = vsub(C.pos, com), rl = vlen(rc);
+    if (rl < 2.2 * r) {              // inside/near the binary → no stable orbit exists
+      const dir = rl > 1e-6 ? rc.map(x => x/rl) : [1, 0, 0];
+      for (let k = 0; k < 3; k++) C.pos[k] = com[k] + dir[k] * 3.2 * r;
+      rc = vsub(C.pos, com); rl = vlen(rc);
+      note = ' The light body was moved outside the binary — no stable orbit exists in there.';
+    }
+    const tc = perp(rc), vc = Math.sqrt(G * (Mab + C.m) / rl);
+    for (let k = 0; k < 3; k++) C.vel[k] = tc[k] * vc;
+  } else {
+    // one dominant mass → the rest become satellites on circular orbits
+    for (let k = 0; k < 3; k++) A.vel[k] = 0;
+    for (const S of sorted.slice(1)) {
+      let d = vsub(S.pos, A.pos), r = vlen(d);
+      const safe = (collisionRadius(A) + collisionRadius(S)) * 3;
+      if (r < safe) {
+        const dir = r > 1e-6 ? d.map(x => x/r) : [1, 0, 0];
+        for (let k = 0; k < 3; k++) S.pos[k] = A.pos[k] + dir[k] * safe;
+        d = vsub(S.pos, A.pos); r = safe;
+        note = ' A body sitting inside the star was nudged out to a safe orbital distance.';
+      }
+      const t = perp(d), v = Math.sqrt(G * (A.m + S.m) / r);
+      for (let k = 0; k < 3; k++) S.vel[k] = t[k] * v;
+      omegaMax = Math.max(omegaMax, Math.sqrt(G * (A.m + S.m) / (r*r*r)));
+    }
+  }
+
+  // re-scale the clock to the fastest orbit (~small fixed angle per substep)
+  // so a 10,000-mass sun binary is as watchable as three Earths
+  if (omegaMax > 0) baseH = Math.min(0.02, Math.max(1e-5, 0.0025 / omegaMax));
+
+  // zero total momentum so the system stays centered
+  let M = 0; const P = [0, 0, 0];
+  for (const b of bodies) { M += b.m; for (let k = 0; k < 3; k++) P[k] += b.m * b.vel[k]; }
+  for (const b of bodies) for (let k = 0; k < 3; k++) b.vel[k] -= P[k] / M;
+
+  // old trails belong to the old physics — start fresh
+  for (const b of bodies) {
+    b.trailPts.length = 0;
+    updateTrailGeometry(b);
+    b.mesh.position.set(b.pos[0], b.pos[1], b.pos[2]);
+  }
+  E0 = totalEnergy();
+  minSepEver = Infinity;
+  running = true;
+  ui.play.textContent = 'Pause';
+  document.getElementById('stabilize').classList.remove('attn');
+  schedulePrediction();
+  ui.info.innerHTML = `<b>🛰 Orbits stabilized.</b> Velocities were recomputed for circular
+    orbits from the current masses and positions, and the clock was re-scaled so the fastest
+    orbit is easy to watch.${note} Now nudge a mass and see how far you can push it before
+    chaos wins.`;
+}
+
+/* ============================== UI EVENTS ============================== */
+
+ui.preset.addEventListener('change', () => loadPreset(ui.preset.value));
+document.getElementById('stabilize').addEventListener('click', stabilizeOrbits);
+document.getElementById('menuBtn').addEventListener('click', () =>
+  document.getElementById('controls').classList.toggle('open'));
+ui.reset.addEventListener('click', () => loadPreset(currentKey));
+ui.play.addEventListener('click', () => {
+  running = !running;
+  ui.play.textContent = running ? 'Pause' : 'Play';
+  if (running) document.getElementById('stabilize').classList.remove('attn');
+});
+ui.speed.addEventListener('input', () => {
+  document.getElementById('speedVal').textContent = (+ui.speed.value).toFixed(1) + '×';
+});
+ui.trail.addEventListener('input', () => {
+  document.getElementById('trailVal').textContent = ui.trail.value;
+  maxTrail = parseInt(ui.trail.value);
+  for (const b of bodies) {
+    // rebuild trail buffers at the new capacity
+    b.trailPts = b.trailPts.slice(-maxTrail);
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxTrail*3), 3));
+    tg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(maxTrail*3), 3));
+    b.trailLine.geometry.dispose();
+    b.trailLine.geometry = tg;
+    updateTrailGeometry(b);
+  }
+});
+ui.bloom.addEventListener('input', () => {
+  bloomPass.strength = +ui.bloom.value;
+  document.getElementById('bloomVal').textContent = (+ui.bloom.value).toFixed(2);
+});
+ui.vectors.addEventListener('change', () => {
+  for (const b of bodies) b.arrow.visible = ui.vectors.checked;
+});
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
+    e.preventDefault(); ui.play.click();
+  }
+});
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+});
+
+/* ============================== MAIN LOOP ============================== */
+
+const st = {
+  time:   document.getElementById('stTime'),
+  energy: document.getElementById('stEnergy'),
+  drift:  document.getElementById('stDrift'),
+  minSep: document.getElementById('stMinSep'),
+  fps:    document.getElementById('stFps'),
+};
+let frames = 0, fpsTimer = performance.now();
+const clock = new THREE.Clock();
+const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _X = new THREE.Vector3(1, 0, 0);
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  if (running) {
+    const speed = +ui.speed.value;
+    const stepsPerFrame = Math.max(1, Math.round(8 * speed));
+    for (let s = 0; s < stepsPerFrame; s++) {
+      adaptiveStep(baseH, 0);
+      if (bodies.length > 1) handleCollisions();
+    }
+
+    // record one trail point per frame
+    for (const b of bodies) {
+      b.trailPts.push([b.pos[0], b.pos[1], b.pos[2]]);
+      if (b.trailPts.length > maxTrail) b.trailPts.shift();
+      updateTrailGeometry(b);
+    }
+  }
+
+  const dt = Math.min(clock.getDelta(), 0.1);
+
+  if (running) {
+    for (let i = effects.length - 1; i >= 0; i--)
+      if (!effects[i].update(dt)) effects.splice(i, 1);
+  }
+
+  for (const b of bodies) {
+    b.mesh.position.set(b.pos[0], b.pos[1], b.pos[2]);
+    if (running && b.update) b.update(dt);       // spin, clouds, sun plasma
+    if (b.alignVel) {                            // shuttle noses along velocity
+      _v.set(b.vel[0], b.vel[1], b.vel[2]);
+      if (_v.lengthSq() > 1e-12) {
+        _q.setFromUnitVectors(_X, _v.normalize());
+        b.mesh.quaternion.slerp(_q, 0.15);
+      }
+    }
+    if (b.arrow.visible) {
+      const v = new THREE.Vector3(b.vel[0], b.vel[1], b.vel[2]);
+      const len = v.length();
+      b.arrow.position.copy(b.mesh.position);
+      if (len > 1e-8) {
+        b.arrow.setDirection(v.normalize());
+        b.arrow.setLength(Math.min(2.5, 0.4 + len * 0.35), 0.12, 0.06);
+      }
+    }
+  }
+
+  if (ui.follow.checked && bodies.length) controls.target.lerp(centerOfMass(), 0.08);
+  controls.update();
+  composer.render();
+
+  // stats (cheap enough to do every frame except energy — throttle it)
+  frames++;
+  const now = performance.now();
+  if (now - fpsTimer > 500) {
+    st.fps.textContent = Math.round(frames * 1000 / (now - fpsTimer));
+    frames = 0; fpsTimer = now;
+
+    const E = totalEnergy();
+    const sep = minSeparation();
+    if (sep < minSepEver) minSepEver = sep;
+    st.time.textContent = yearsPerT ? fmtT(simTime) : simTime.toFixed(2);
+    st.energy.textContent = E.toFixed(4);
+    st.drift.textContent = (Math.abs((E - E0) / E0) * 100).toFixed(4) + '%';
+    st.minSep.textContent = isFinite(sep) ? sep.toFixed(3) : '–';
+
+    // chaos makes old forecasts stale — refresh the lookahead every ~10 s
+    if (running && performance.now() - lastPredAt > 10000) runPrediction(60);
+  }
+}
+
+loadPreset('figure8');
+animate();
+</script>
+</body>
+</html>
